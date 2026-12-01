@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.taglib.admin.mapper.AuditLogMapper">
+
+    <sql id="auditFilters">
+        <if test="actorId != null">AND actor_id = #{actorId}</if>
+        <if test="action != null and action != ''">AND action = #{action}</if>
+        <if test="targetType != null and targetType != ''">AND target_type = #{targetType}</if>
+        <if test="targetId != null">AND target_id = #{targetId}</if>
+        <if test="from != null and from != ''">AND created_at &gt;= #{from}</if>
+        <if test="to != null and to != ''">AND created_at &lt;= #{to}</if>
+    </sql>
+
+    <select id="selectPage" resultType="java.util.LinkedHashMap">
+        SELECT audit_id    AS auditId,
+               actor_id    AS actorId,
+               action      AS action,
+               target_type AS targetType,
+               target_id   AS targetId,
+               detail      AS detail,
+               result      AS result,
+               DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt
+        FROM audit_log
+        <where>
+            <include refid="auditFilters"/>
+        </where>
+        ORDER BY created_at DESC, audit_id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countPage" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM audit_log
+        <where>
+            <include refid="auditFilters"/>
+        </where>
+    </select>
+
+</mapper>

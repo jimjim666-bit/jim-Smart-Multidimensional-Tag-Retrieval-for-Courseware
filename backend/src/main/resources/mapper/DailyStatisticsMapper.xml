@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.taglib.admin.mapper.DailyStatisticsMapper">
+
+    <select id="selectRange" resultType="java.util.LinkedHashMap">
+        SELECT DATE_FORMAT(stat_date, '%Y-%m-%d') AS statDate,
+               upload_count    AS uploadCount,
+               download_count  AS downloadCount,
+               active_resources AS activeResources
+        FROM daily_statistics
+        WHERE stat_date BETWEEN #{start} AND #{end}
+        ORDER BY stat_date ASC
+    </select>
+
+    <select id="selectByDate" resultType="java.util.LinkedHashMap">
+        SELECT DATE_FORMAT(stat_date, '%Y-%m-%d') AS statDate,
+               upload_count    AS uploadCount,
+               download_count  AS downloadCount,
+               active_resources AS activeResources
+        FROM daily_statistics
+        WHERE stat_date = #{date}
+    </select>
+
+    <!--
+      统计口径（SRS 表 4.1.8）：
+      - uploadCount：当日创建的 resource 行数（含之后删除/下架的资源，上传行为已发生）
+      - downloadCount：当日 result=SUCCESS 的 download_record 行数
+      - activeResources：截至当日结束仍为 ACTIVE 且未逻辑删除的资源存量
+      业务日期一律按北京时间（UTC+8）划分；created_at 以 UTC 存储，用 CONVERT_TZ 偏移后再取 DATE。
+    -->
+    <select id="aggregateDay" resultType="java.util.LinkedHashMap">
+        SELECT
+            (SELECT COUNT(*) FROM resource r
+              WHERE DATE(CONVERT_TZ(r.created_at, '+00:00', '+08:00')) = #{date}) AS uploadCount,
+            (SELECT COUNT(*) FROM download_record d
+              WHERE d.result = 'SUCCESS'
+                AND DATE(CONVERT_TZ(d.created_at, '+00:00', '+08:00')) = #{date}) AS downloadCount,
+            (SELECT COUNT(*) FROM resource r
+              WHERE r.deleted_at IS NULL
+                AND r.status = 'ACTIVE'
+                AND DATE(CONVERT_TZ(r.created_at, '+00:00', '+08:00')) &lt;= #{date}) AS activeResources
+    </select>
+
+    <!-- MySQL 5.7/8.0 兼容写法；uk_date 保证按日期幂等 -->
+    <insert id="upsert" parameterType="com.taglib.admin.entity.DailyStatistics">
+        INSERT INTO daily_statistics (stat_date, upload_count, download_count, active_resources)
+        VALUES (#{statDate}, #{uploadCount}, #{downloadCount}, #{activeResources})
+        ON DUPLICATE KEY UPDATE
+            upload_count = VALUES(upload_count),
+            download_count = VALUES(download_count),
+            active_resources = VALUES(active_resources)
+    </insert>
+
+</mapper>
