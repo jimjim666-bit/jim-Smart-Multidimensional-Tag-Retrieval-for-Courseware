@@ -35,6 +35,76 @@ Cookie: {{authCookie}}
 GET {{baseUrl}}/api/profile/my-favorites?page=1&page_size=20
 Cookie: {{authCookie}}
 
+### 检索：无任何条件（默认按上传时间倒序，第 1 页 20 条）
+GET {{baseUrl}}/api/search
+Cookie: {{authCookie}}
+
+### 检索：关键词（标题或描述模糊匹配）
+GET {{baseUrl}}/api/search?keyword=计组
+Cookie: {{authCookie}}
+
+### 检索：单标签
+GET {{baseUrl}}/api/search?tag_ids=1
+Cookie: {{authCookie}}
+
+### 检索：多标签 AND 交集（必须同时绑定 1、2 两个标签）
+GET {{baseUrl}}/api/search?tag_ids=1,2
+Cookie: {{authCookie}}
+
+### 检索：多标签 + 关键词 + 按下载量排序 + 每页 10 条
+GET {{baseUrl}}/api/search?tag_ids=1,2&keyword=期末&sort_by=DOWNLOAD_COUNT&page=1&page_size=10
+Cookie: {{authCookie}}
+
+### 检索：非法排序字段，应返回 PARAM_ERROR
+GET {{baseUrl}}/api/search?sort_by=LIKE_COUNT
+Cookie: {{authCookie}}
+
+### 检索：不存在的标签，应返回 TAG_INVALID
+GET {{baseUrl}}/api/search?tag_ids=999999
+Cookie: {{authCookie}}
+
+### 点赞
+POST {{baseUrl}}/api/resources/1/rating
+Content-Type: application/json;charset=UTF-8
+Cookie: {{authCookie}}
+
+{ "rating": "LIKE" }
+
+### 再点一次同样的赞（视为取消，myRating 回到 NONE，likeCount -1）
+POST {{baseUrl}}/api/resources/1/rating
+Content-Type: application/json;charset=UTF-8
+Cookie: {{authCookie}}
+
+{ "rating": "LIKE" }
+
+### 差评（若此前是点赞，应 likeCount -1 且 dislikeCount +1）
+POST {{baseUrl}}/api/resources/1/rating
+Content-Type: application/json;charset=UTF-8
+Cookie: {{authCookie}}
+
+{ "rating": "DISLIKE" }
+
+### 非法评价类型，应返回 PARAM_ERROR
+POST {{baseUrl}}/api/resources/1/rating
+Content-Type: application/json;charset=UTF-8
+Cookie: {{authCookie}}
+
+{ "rating": "STAR" }
+
+### 收藏
+POST {{baseUrl}}/api/resources/1/favorite
+Content-Type: application/json;charset=UTF-8
+Cookie: {{authCookie}}
+
+{ "favorite": true }
+
+### 取消收藏（幂等，重复取消也返回 favorited=false）
+POST {{baseUrl}}/api/resources/1/favorite
+Content-Type: application/json;charset=UTF-8
+Cookie: {{authCookie}}
+
+{ "favorite": false }
+
 ### 注销
 POST {{baseUrl}}/api/auth/logout
 Cookie: {{authCookie}}
