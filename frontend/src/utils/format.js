@@ -28,3 +28,19 @@ export const RESOURCE_STATUS_MAP = {
   DELETED: '已删除',
   BLOCKED: '已下架'
 }
+
+// 文件大小展示（资源详情页的文件信息用），入参为字节数
+export function formatBytes(bytes) {
+  if (bytes === null || bytes === undefined || bytes === '') return '-'
+  const n = Number(bytes)
+  if (Number.isNaN(n)) return '-'
+  if (n < 1024) return `${n} B`
+  const units = ['KB', 'MB', 'GB']
+  let value = n / 1024
+  let i = 0
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024
+    i += 1
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[i]}`
+}
