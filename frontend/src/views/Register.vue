@@ -103,7 +103,7 @@ async function onSubmit() {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 5vh 0 24px;
+  padding: 24px 0 24px;
 }
 
 .auth-card {
@@ -113,7 +113,7 @@ async function onSubmit() {
 
 .auth-sticker {
   position: absolute;
-  top: -16px;
+  top: 16px;
   right: 24px;
   z-index: 1;
   padding: 4px 12px;
@@ -129,7 +129,7 @@ async function onSubmit() {
 }
 
 .title {
-  margin: 4px 0 26px;
+  margin: 24px 0 26px;
   text-align: center;
   font-size: 26px;
   font-weight: 800;
