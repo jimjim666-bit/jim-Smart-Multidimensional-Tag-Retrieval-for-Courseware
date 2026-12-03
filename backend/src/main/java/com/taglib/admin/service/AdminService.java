@@ -67,6 +67,7 @@ public class AdminService {
      */
     @Transactional
     public Map<String, Object> blockResource(Long resourceId, String reason, Long actorId) {
+        requireActor(actorId);
         if (resourceId == null) {
             throw new BizException("PARAM_ERROR", "资源 ID 不能为空");
         }
@@ -125,10 +126,12 @@ public class AdminService {
 
     @Transactional
     public Map<String, Object> createTag(String rawName, String rawDimension, Long actorId) {
+        requireActor(actorId);
         String tagName = normalizeTagName(rawName);
         String dimension = normalizeTagDimension(rawDimension);
 
-        if (adminMapper.selectPublicTagByUnique(dimension, tagName, null) != null) {
+        Map<String, Object> duplicate = adminMapper.selectPublicTagByUnique(dimension, tagName, null);
+        if (duplicate != null && !duplicate.isEmpty()) {
             throw new BizException("TAG_INVALID", "该分类下已存在同名公共标签");
         }
 
@@ -159,6 +162,7 @@ public class AdminService {
     /** 修改公共标签的名称/分类；不做物理删除，避免破坏已有 resource_tag 关联。 */
     @Transactional
     public Map<String, Object> updateTag(Long tagId, String rawName, String rawDimension, Long actorId) {
+        requireActor(actorId);
         Map<String, Object> tag = requirePublicTag(tagId);
         String oldStatus = String.valueOf(tag.get("status"));
         if ("MERGED".equals(oldStatus)) {
@@ -183,7 +187,8 @@ public class AdminService {
             return result;
         }
 
-        if (adminMapper.selectPublicTagByUnique(newDimension, newName, tagId) != null) {
+        Map<String, Object> duplicate = adminMapper.selectPublicTagByUnique(newDimension, newName, tagId);
+        if (duplicate != null && !duplicate.isEmpty()) {
             throw new BizException("TAG_INVALID", "该分类下已存在同名公共标签");
         }
         try {
@@ -207,6 +212,7 @@ public class AdminService {
      */
     @Transactional
     public Map<String, Object> disableTag(Long tagId, Long actorId) {
+        requireActor(actorId);
         Map<String, Object> tag = requirePublicTag(tagId);
         String status = String.valueOf(tag.get("status"));
         if ("MERGED".equals(status)) {
@@ -237,6 +243,7 @@ public class AdminService {
     /** 重新启用公共标签（文档 API 表外补充，用于纠正误禁用）。 */
     @Transactional
     public Map<String, Object> enableTag(Long tagId, Long actorId) {
+        requireActor(actorId);
         Map<String, Object> tag = requirePublicTag(tagId);
         String status = String.valueOf(tag.get("status"));
 
@@ -274,20 +281,32 @@ public class AdminService {
 
     // ---------------------------------------------------------------- 校验与工具
 
+    /**
+     * 服务层兜底：管理写操作必须带操作者。拦截器已经校验过 role=ADMIN，
+     * 这里再拦一次 null，避免被其他入口（定时任务、内部调用）绕过鉴权直接调用。
+     */
+    private void requireActor(Long actorId) {
+        if (actorId == null) {
+            throw new BizException("ADMIN_REQUIRED", "需要管理员权限");
+        }
+    }
+
     private String normalizeTagName(String rawName) {
         if (rawName == null) {
             throw new BizException("PARAM_ERROR", "标签名称不能为空");
         }
-        String name = Normalizer.normalize(rawName, Normalizer.Form.NFKC).trim();
+        String name = Normalizer.normalize(rawName, Normalizer.Form.NFKC);
+        // 控制字符必须在 trim 之前检查：String.trim() 会吞掉 \u0000-\u0020，包括 \u0007。
+        if (CONTROL_CHARS.matcher(name).find()) {
+            throw new BizException("PARAM_ERROR", "标签名称包含不可见控制字符");
+        }
+        name = name.trim();
         name = WHITESPACE.matcher(name).replaceAll(" ");
         if (name.isEmpty()) {
             throw new BizException("PARAM_ERROR", "标签名称不能为空");
         }
         if (name.codePointCount(0, name.length()) > MAX_TAG_NAME_LENGTH) {
             throw new BizException("PARAM_ERROR", "标签名称不能超过 " + MAX_TAG_NAME_LENGTH + " 个字符");
-        }
-        if (CONTROL_CHARS.matcher(name).find()) {
-            throw new BizException("PARAM_ERROR", "标签名称包含不可见控制字符");
         }
         return name;
     }

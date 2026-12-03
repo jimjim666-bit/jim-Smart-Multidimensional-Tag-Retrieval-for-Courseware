@@ -25,8 +25,16 @@
       统计口径（SRS 表 4.1.8）：
       - uploadCount：当日创建的 resource 行数（含之后删除/下架的资源，上传行为已发生）
       - downloadCount：当日 result=SUCCESS 的 download_record 行数
-      - activeResources：截至当日结束仍为 ACTIVE 且未逻辑删除的资源存量
-      业务日期一律按北京时间（UTC+8）划分；created_at 以 UTC 存储，用 CONVERT_TZ 偏移后再取 DATE。
+      - activeResources：截至当日结束仍“可正常访问”的资源存量，即当时尚未被逻辑删除、
+        也尚未被下架（BLOCKED）的资源：
+          * 当前 ACTIVE 且未删除                     → 计入（created_at <= 当日）
+          * 当前 BLOCKED、但下架发生在当日之后        → 当日仍计入（用 updated_at 近似下架时间）
+          * 当前 DELETED、但删除发生在当日之后        → 当日仍计入（用 deleted_at 精确判断）
+          * FAILED / UPLOADING / PROCESSING           → 从未“活跃”，任何一天都不计入
+      因此 BLOCKED 会从“下架当天之后”的存量中扣除，而不会把历史每一天都扣掉。
+      业务日期一律按北京时间（UTC+8）划分；时间列以 UTC 存储，用 CONVERT_TZ 偏移后再取 DATE。
+      已知限制：resource 没有独立的状态变更表，BLOCKED 的下架时刻只能用 updated_at 近似；
+      若资源在下架后又被更新，历史回填会有偏差，需后续引入 resource_status_log 才能彻底精确。
     -->
     <select id="aggregateDay" resultType="java.util.LinkedHashMap">
         SELECT
@@ -36,9 +44,14 @@
               WHERE d.result = 'SUCCESS'
                 AND DATE(CONVERT_TZ(d.created_at, '+00:00', '+08:00')) = #{date}) AS downloadCount,
             (SELECT COUNT(*) FROM resource r
-              WHERE r.deleted_at IS NULL
-                AND r.status = 'ACTIVE'
-                AND DATE(CONVERT_TZ(r.created_at, '+00:00', '+08:00')) &lt;= #{date}) AS activeResources
+              WHERE DATE(CONVERT_TZ(r.created_at, '+00:00', '+08:00')) &lt;= #{date}
+                AND (
+                    (r.status = 'ACTIVE' AND r.deleted_at IS NULL)
+                    OR (r.status = 'BLOCKED' AND r.deleted_at IS NULL
+                        AND DATE(CONVERT_TZ(r.updated_at, '+00:00', '+08:00')) &gt; #{date})
+                    OR (r.status = 'DELETED' AND r.deleted_at IS NOT NULL
+                        AND DATE(CONVERT_TZ(r.deleted_at, '+00:00', '+08:00')) &gt; #{date})
+                )) AS activeResources
     </select>
 
     <!-- MySQL 5.7/8.0 兼容写法；uk_date 保证按日期幂等 -->

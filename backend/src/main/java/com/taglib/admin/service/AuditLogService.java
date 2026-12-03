@@ -17,7 +17,6 @@ import org.springframework.web.context.request.RequestContextHolder;
 import javax.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -196,7 +195,9 @@ public class AuditLogService {
         } catch (DateTimeParseException ignored) {
             // fall through
         }
-        return LocalDateTime.parse(value).toInstant(UTC);
+        // 不带时区的本地时间在不同部署时区下含义不同，直接拒绝，避免审计检索时间窗漂移。
+        throw new BizException("PARAM_ERROR",
+                "时间必须带时区，例如 2026-11-13T10:00:00+08:00 或 2026-11-13T02:00:00Z");
     }
 
     private String trimToNull(String value) {

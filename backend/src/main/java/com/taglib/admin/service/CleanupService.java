@@ -116,7 +116,7 @@ public class CleanupService {
      */
     private int cleanOrphanFiles(Path root, boolean dryRun) {
         Set<String> known = new HashSet<>();
-        for (String key : jdbcTemplate.queryForList("SELECT storage_key FROM file_object", String.class)) {
+        for (String key : storageKeys()) {
             String normalized = normalizeKey(key);
             if (normalized.isEmpty()) {
                 continue;
@@ -148,20 +148,46 @@ public class CleanupService {
         }
 
         int deleted = 0;
+        if (!dryRun && !candidates.isEmpty()) {
+            // 先留痕再删除：即使删除过程中进程中断，审计里也能查到原本计划删掉哪些文件。
+            recordOrphanDeletionPlan(root, candidates);
+        }
         for (String candidate : candidates) {
             if (dryRun) {
                 deleted++;
                 continue;
             }
-            try {
-                if (Files.deleteIfExists(Paths.get(candidate))) {
-                    deleted++;
-                }
-            } catch (IOException e) {
-                log.warn("删除孤儿文件失败 {}", candidate, e);
+            if (deleteOrphanFile(Paths.get(candidate))) {
+                deleted++;
             }
         }
         return deleted;
+    }
+
+    /** 删除单个孤儿文件；包级可见，便于测试替换为可观测实现。 */
+    boolean deleteOrphanFile(Path path) {
+        try {
+            return Files.deleteIfExists(path);
+        } catch (IOException e) {
+            log.warn("删除孤儿文件失败 {}", path, e);
+            return false;
+        }
+    }
+
+    private void recordOrphanDeletionPlan(Path root, Set<String> candidates) {
+        List<String> sample = candidates.stream()
+                .map(path -> normalizeKey(root.relativize(Paths.get(path)).toString()))
+                .sorted()
+                .limit(20)
+                .toList();
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("phase", "ORPHAN_DELETE_PLAN");
+        detail.put("plannedFiles", candidates.size());
+        detail.put("sample", sample);
+        detail.put("tempRetentionDays", tempRetentionDays);
+        // 审计写失败时直接抛出，宁可不删也不能删得没有记录。
+        auditLogService.record(AuditActions.SYSTEM_ACTOR, AuditActions.CLEANUP_TEMP_FILES,
+                "TASK", null, detail, "SUCCESS");
     }
 
     /**
@@ -171,18 +197,13 @@ public class CleanupService {
      * @return [处理的资源数, 删除的文件数, 批次]
      */
     private int[] cleanStaleUploads(boolean dryRun) {
-        String sql = "SELECT resource_id FROM resource"
-                + " WHERE status IN ('UPLOADING', 'FAILED')"
-                + "   AND updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)"
-                + "   AND resource_id > ?"
-                + " ORDER BY resource_id LIMIT ?";
         long cursor = 0L;
         int resources = 0;
         int files = 0;
         int batches = 0;
 
         while (batches < MAX_BATCHES) {
-            List<Long> ids = jdbcTemplate.queryForList(sql, Long.class, tempRetentionDays, cursor, batchSize);
+            List<Long> ids = findStaleResourceIds(tempRetentionDays, cursor, batchSize);
             if (ids.isEmpty()) {
                 break;
             }
@@ -207,18 +228,13 @@ public class CleanupService {
      * @return [处理的资源数, 删除的文件数, 批次]
      */
     private int[] cleanExpiredDeletedResources(boolean dryRun) {
-        String sql = "SELECT resource_id FROM resource"
-                + " WHERE deleted_at IS NOT NULL"
-                + "   AND deleted_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)"
-                + "   AND resource_id > ?"
-                + " ORDER BY resource_id LIMIT ?";
         long cursor = 0L;
         int resources = 0;
         int files = 0;
         int batches = 0;
 
         while (batches < MAX_BATCHES) {
-            List<Long> ids = jdbcTemplate.queryForList(sql, Long.class, deletedRetentionDays, cursor, batchSize);
+            List<Long> ids = findExpiredResourceIds(deletedRetentionDays, cursor, batchSize);
             if (ids.isEmpty()) {
                 break;
             }
@@ -243,9 +259,7 @@ public class CleanupService {
      * @return [删除的文件数, 处理的行数]
      */
     private int[] deleteResourceFiles(Long resourceId, boolean dryRun) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT file_id AS fileId, storage_key AS storageKey FROM file_object"
-                        + " WHERE resource_id = ? AND storage_status = 'AVAILABLE'", resourceId);
+        List<Map<String, Object>> rows = findAvailableFiles(resourceId);
         int deletedFiles = 0;
         for (Map<String, Object> row : rows) {
             String fileId = String.valueOf(row.get("fileId"));
@@ -255,10 +269,44 @@ public class CleanupService {
                 continue;
             }
             deleteStoredFile(storageKey);
-            jdbcTemplate.update("UPDATE file_object SET storage_status = 'DELETED' WHERE file_id = ?", fileId);
+            markFileDeleted(fileId);
             deletedFiles++;
         }
         return new int[]{deletedFiles, rows.size()};
+    }
+
+    // ---------------------------------------------------------------- 数据访问（包级可见，便于单测替换）
+
+    List<String> storageKeys() {
+        return jdbcTemplate.queryForList("SELECT storage_key FROM file_object", String.class);
+    }
+
+    List<Long> findStaleResourceIds(int retentionDays, long cursor, int limit) {
+        String sql = "SELECT resource_id FROM resource"
+                + " WHERE status IN ('UPLOADING', 'FAILED')"
+                + "   AND updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)"
+                + "   AND resource_id > ?"
+                + " ORDER BY resource_id LIMIT ?";
+        return jdbcTemplate.queryForList(sql, Long.class, retentionDays, cursor, limit);
+    }
+
+    List<Long> findExpiredResourceIds(int retentionDays, long cursor, int limit) {
+        String sql = "SELECT resource_id FROM resource"
+                + " WHERE deleted_at IS NOT NULL"
+                + "   AND deleted_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)"
+                + "   AND resource_id > ?"
+                + " ORDER BY resource_id LIMIT ?";
+        return jdbcTemplate.queryForList(sql, Long.class, retentionDays, cursor, limit);
+    }
+
+    List<Map<String, Object>> findAvailableFiles(long resourceId) {
+        return jdbcTemplate.queryForList(
+                "SELECT file_id AS fileId, storage_key AS storageKey FROM file_object"
+                        + " WHERE resource_id = ? AND storage_status = 'AVAILABLE'", resourceId);
+    }
+
+    void markFileDeleted(String fileId) {
+        jdbcTemplate.update("UPDATE file_object SET storage_status = 'DELETED' WHERE file_id = ?", fileId);
     }
 
     private boolean deleteStoredFile(String storageKey) {

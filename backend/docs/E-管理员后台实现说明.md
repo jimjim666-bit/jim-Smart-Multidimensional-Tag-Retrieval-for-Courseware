@@ -276,3 +276,15 @@ cd backend
 | `admin-smoke-test.ps1`（同一实例复跑） | **49/49 通过**，B 的数据未干扰统计、审核与审计 |
 | 页面（Playwright，jar 内静态资源） | `/upload` 拖拽区、表单、确认上传按钮正常；`/my` 渲染 10 条资源、编辑/删除可用，控制台 0 error |
 | 数据隔离 | B 上传文件写入 `backend/data/upload/yyyyMM/<uuid>`，与 E 清理任务的 `storage_key` 白名单规则一致（`CleanupService.java:126` 同时匹配完整相对路径与 basename） |
+
+### 11.3 单元测试与统计口径补强（2026-12-03）
+
+| 变更 | 说明 |
+| --- | --- |
+| 新增单测 5 个类 | `AdminServiceTest`(24)、`StatisticsServiceTest`(9)、`AuditLogServiceTest`(10)、`CleanupServiceTest`(8)、`ScheduledTasksTest`(6)，另有 `DailyStatisticsMapperSqlTest`(1) 做 SQL 回归断言；合并 B 的 13 例后共 **71 例全绿** |
+| 覆盖的关键路径 | 服务层 `requireActor` 越权兜底；下架幂等（重复下架 `changed=false` 且不重复写审计）；标签 NFKC/控制字符/超长/重名/并发唯一键冲突、MERGED 状态机、禁用/启用幂等；统计补洞与今日重算、deviation 一致/偏差/无基线；审计 detail 截断（按 code point）、无时区时间串拒绝、北京时间日界换算；清理 dry-run、审计先行、审计失败中止删除、到期资源分批与 file_object 置 DELETED；定时任务异常吞掉并写 FAILURE、磁盘阈值告警 |
+| `activeResources` 口径 | `DailyStatisticsMapper.xml#aggregateDay` 由“按当前状态回填所有历史日”改为按事件时间回填：`ACTIVE` 计至当前；`BLOCKED` 计到 `updated_at` 当日之前；`DELETED` 计到 `deleted_at` 当日之前，且始终要求 `deleted_at IS NULL` 才计入存量 |
+| 时间参数 | `/api/admin/audit-logs` 的 `from`/`to` 不再接受 `2026-11-13T10:00:00` 这类无时区串，必须带偏移（`+08:00`/`Z`）；只写日期时按北京时间自然日解释 |
+| 清理安全 | 孤儿文件由“边删边记”改为“先写 `CLEANUP_TEMP_FILES` 计划审计（含抽样路径与数量）再删除”，审计写入失败则整批不删 |
+| 真机复验 | 下架 11-08 创建的资源后，11-29~12-02 存量仍为 10、当日为 9；把 `updated_at` 回拨到 12-01 再重算，12-01 起为 9、此前为 10；恢复后重算回到 10/10 |
+| 页面联调 | 非管理员访问 `/admin/**` 被弹回首页且导航无入口；下架原因为空时弹窗提示“请填写下架原因”且不提交；绑定 1 个资源的标签禁用确认框提示“当前绑定 1 个资源”；统计页 30 个日期连续无空洞，审计页可展开 detail |
