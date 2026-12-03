@@ -1,0 +1,104 @@
+### TAGLIB 管理员后台接口手测脚本
+### 用法：IntelliJ IDEA / VS Code REST Client 打开本文件，逐条点击“运行”。
+### 注意事项：
+###   1. 先执行 db/schema.sql、db/seed-admin.sql，再启动后端（默认 8080）。
+###   2. 登录请求会把 Set-Cookie 写入 authCookie，后续请求自动带上。
+###   3. 所有业务失败仍返回 HTTP 200，需看 body 中的 code 字段。
+
+@baseUrl = http://localhost:8080
+
+### 1. 管理员登录（admin / Admin@123456）
+# @name adminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "Admin@123456"
+}
+
+### 2. 普通用户登录（demo / Demo@123456），用于验证 403
+# @name demoLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "demo",
+  "password": "Demo@123456"
+}
+
+### 3. 未登录访问后台接口：期望 HTTP 401
+GET {{baseUrl}}/api/admin/stats/overview
+
+### 4. 团队统计总览：uploadTotal / downloadTotal / resourceTotal 等
+GET {{baseUrl}}/api/admin/stats/overview
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 5. 近 30 天按日统计（ECharts 数据源），可用 ?days=7 调整
+GET {{baseUrl}}/api/admin/stats/daily?days=30
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 6. 从明细重算最近 7 天统计（EXT-06）
+POST {{baseUrl}}/api/admin/stats/rebuild?days=7
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 7. 全部资源列表（含私有、含已下架），支持关键字/类型/状态过滤
+GET {{baseUrl}}/api/admin/resources?page=1&page_size=20&status=ACTIVE&material_type=COURSEWARE
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 8. 下架违规资源：reason 必填（1~200 字），重复下架返回 changed=false
+DELETE {{baseUrl}}/api/admin/resources/1
+Content-Type: application/json
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+{
+  "reason": "联调手测：内容违规"
+}
+
+### 9. 公共标签列表（含已禁用），支持关键字/分类/状态过滤
+GET {{baseUrl}}/api/admin/tags?page=1&page_size=50&dimension=COURSE
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 10. 新增公共标签：同分类重名返回 TAG_INVALID
+POST {{baseUrl}}/api/admin/tags
+Content-Type: application/json
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+{
+  "tagName": "手测标签",
+  "dimension": "OTHER"
+}
+
+### 11. 修改公共标签名称 / 分类（替换 {tagId}）
+PUT {{baseUrl}}/api/admin/tags/1
+Content-Type: application/json
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+{
+  "tagName": "手测标签-改",
+  "dimension": "COURSE"
+}
+
+### 12. 禁用公共标签（幂等，重复禁用 changed=false）
+PATCH {{baseUrl}}/api/admin/tags/1/disable
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 13. 启用公共标签
+PATCH {{baseUrl}}/api/admin/tags/1/enable
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 14. 审计日志检索（EXT-02）：操作者 / 操作码 / 对象 / 时间范围
+GET {{baseUrl}}/api/admin/audit-logs?action=DELETE_RESOURCE&target_type=RESOURCE&from=2026-01-01&to=2026-12-31&page=1&page_size=20
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 15. 清理任务试运行：只统计不删除
+POST {{baseUrl}}/api/admin/maintenance/cleanup?dry_run=true
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 16. 清理任务正式执行（危险：会物理删除超期文件）
+# POST {{baseUrl}}/api/admin/maintenance/cleanup?dry_run=false
+# Cookie: {{adminLogin.response.headers.Set-Cookie}}
+
+### 17. 退出登录
+POST {{baseUrl}}/api/auth/logout
+Cookie: {{adminLogin.response.headers.Set-Cookie}}
