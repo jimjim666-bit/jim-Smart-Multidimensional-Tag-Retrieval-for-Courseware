@@ -230,6 +230,25 @@ class TagMysqlTest {
         assertEquals(before,bound());
     }
 
+    @Test void ownerCanReadAndEditHistoricalBindings() throws Exception {
+        seedTags(3);
+        expect(OK, call(1, select(post(ROUTE), 1L, 2L)));
+        jdbc.update("UPDATE tag SET status='DISABLED' WHERE tag_id=1");
+
+        JsonNode result = call(1, get(ROUTE));
+        expect(OK, result);
+        assertEquals("1", result.at("/data/0/tagId").textValue());
+        assertEquals("DISABLED", result.at("/data/0/status").textValue());
+        assertEquals("2", result.at("/data/1/tagId").textValue());
+        expect("RESOURCE_FORBIDDEN", call(2, get(ROUTE)));
+
+        expect(OK, call(1, select(put(ROUTE), 1L, 3L)));
+        assertEquals(Set.of(1L, 3L), bound());
+        expect(OK, call(1, select(put(ROUTE), 3L)));
+        expect(INVALID, call(1, select(put(ROUTE), 1L, 3L)));
+        assertEquals(Set.of(3L), bound());
+    }
+
     @Test void unbindDisabledAndRepeat() throws Exception {
         seedTags(1);
         jdbc.update("INSERT INTO resource_tag(resource_id,tag_id) VALUES(10,1),(11,1)");

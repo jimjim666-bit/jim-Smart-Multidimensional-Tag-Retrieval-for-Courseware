@@ -1,6 +1,7 @@
 package com.taglib.tag.controller;
 
 import com.taglib.common.result.Result;
+import com.taglib.tag.entity.BoundTag;
 import com.taglib.tag.entity.Tag;
 import com.taglib.tag.service.TagInput;
 import com.taglib.tag.service.TagService;
@@ -30,6 +31,11 @@ public class TagController {
                             @RequestBody TagInput.Selection input) {
         service.save(userId, TagInput.id(id), input.ids(false), TagService.Mode.APPEND);
         return Result.ok();
+    }
+
+    @GetMapping("/resources/{id}/tags")
+    public Result<List<BoundTag>> bound(@SessionAttribute("userId") long userId, @PathVariable String id) {
+        return Result.ok(service.bound(userId, TagInput.id(id)));
     }
 
     @PutMapping("/resources/{id}/tags")

@@ -1,6 +1,7 @@
 package com.taglib.tag.service;
 
 import com.taglib.common.exception.BizException;
+import com.taglib.tag.entity.BoundTag;
 import com.taglib.tag.entity.ResourceTag;
 import com.taglib.tag.entity.Tag;
 import com.taglib.tag.mapper.ResourceTagMapper;
@@ -43,6 +44,12 @@ public class TagService {
         return tags.visible(userId);
     }
 
+    @Transactional(readOnly = true)
+    public List<BoundTag> bound(long userId, long resourceId) {
+        requireOwned(bindings.findOwned(resourceId, userId));
+        return bindings.listBound(resourceId, userId);
+    }
+
     public enum Mode { APPEND, REPLACE }
 
     @Transactional
@@ -54,15 +61,18 @@ public class TagService {
         if (target.size() > 20) {
             throw new BizException("TAG_INVALID", "每份资源最多绑定 20 个标签");
         }
-        if (!selected.isEmpty() && tags.lockSelectable(userId, selected).size() != selected.size()) {
+        Set<Long> additions = new HashSet<>(target);
+        additions.removeAll(current);
+        // 在替换时可以保留历史关联，只有新增的关系需要标签仍可使用。
+        Set<Long> toValidate = mode == Mode.APPEND ? selected : additions;
+        if (!toValidate.isEmpty() && tags.lockSelectable(userId, toValidate).size() != toValidate.size()) {
             throw new BizException("TAG_INVALID", "标签不存在、未启用或无权使用");
         }
         for (long id : current) {
             if (!target.contains(id)) bindings.remove(resourceId, id);
         }
-        target.removeAll(current);
-        if (!target.isEmpty()) {
-            bindings.insertAll(target.stream().map(id -> new ResourceTag(resourceId, id)).toList());
+        if (!additions.isEmpty()) {
+            bindings.insertAll(additions.stream().map(id -> new ResourceTag(resourceId, id)).toList());
         }
     }
 
@@ -73,7 +83,11 @@ public class TagService {
     }
 
     private void lockOwned(long userId, long resourceId) {
-        if (bindings.lockOwned(resourceId, userId) == null) {
+        requireOwned(bindings.lockOwned(resourceId, userId));
+    }
+
+    private void requireOwned(Long resourceId) {
+        if (resourceId == null) {
             throw new BizException("RESOURCE_FORBIDDEN", "资源不存在或无权修改");
         }
     }
