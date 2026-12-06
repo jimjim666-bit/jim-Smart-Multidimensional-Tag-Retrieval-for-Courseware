@@ -1,0 +1,244 @@
+/* ==========================================================================
+   管理后台补充样式：与 styles/theme.css 的手绘硬边框风格一致。
+   Element Plus 的按钮/表格/分页/标签已在 theme.css 统一改造，这里只补
+   页面骨架（卡片、筛选条、统计卡、图表容器、侧栏）四类结构。
+   ========================================================================== */
+
+/* ------------------------------ 页面卡片 ------------------------------ */
+
+.page-card {
+  padding: 20px 22px 22px;
+  background: #fff;
+  border: 2.5px solid var(--tag-ink);
+  border-radius: 18px;
+  box-shadow: 6px 6px 0 var(--tag-ink);
+}
+
+.page-card + .page-card {
+  margin-top: 18px;
+}
+
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.toolbar-meta {
+  color: var(--tag-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ------------------------------ 统计卡 ------------------------------ */
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.stat-card {
+  padding: 16px 18px;
+  background: #fff;
+  border: 2.5px solid var(--tag-ink);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--tag-ink);
+}
+
+.stat-card__label {
+  color: var(--tag-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.stat-card__value {
+  margin: 8px 0 6px;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--tag-ink);
+}
+
+.stat-card__extra {
+  color: var(--tag-muted);
+  font-size: 12px;
+}
+
+.stat-card:nth-child(1) .stat-card__value {
+  color: var(--tag-blue);
+}
+
+.stat-card:nth-child(2) .stat-card__value {
+  color: var(--tag-green);
+}
+
+.stat-card:nth-child(3) .stat-card__value {
+  color: #b45309;
+}
+
+/* ------------------------------ 图表 ------------------------------ */
+
+.chart-box {
+  width: 100%;
+  height: 340px;
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.card-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.card-sub {
+  color: var(--tag-muted);
+  font-size: 12px;
+}
+
+/* ------------------------------ 后台骨架 ------------------------------ */
+
+.admin-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.admin-aside {
+  flex: none;
+  width: 210px;
+  padding: 14px 12px;
+  background: var(--tag-card);
+  border: 2.5px solid var(--tag-ink);
+  border-radius: 18px;
+  box-shadow: 5px 5px 0 var(--tag-ink);
+}
+
+.aside-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 12px;
+  border-bottom: 2px dashed var(--tag-ink);
+  margin-bottom: 10px;
+}
+
+.aside-brand__mark {
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--tag-blue);
+}
+
+.aside-brand__sub {
+  color: var(--tag-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.aside-menu {
+  border-right: none;
+  background: transparent;
+}
+
+.aside-menu .el-menu-item {
+  height: 40px;
+  margin-bottom: 4px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  font-weight: 700;
+  color: var(--tag-ink);
+}
+
+.aside-menu .el-menu-item:hover {
+  background: #fff;
+  border-color: var(--tag-ink);
+}
+
+.aside-menu .el-menu-item.is-active {
+  background: var(--tag-yellow);
+  border-color: var(--tag-ink);
+  color: var(--tag-ink);
+}
+
+.aside-footer {
+  padding: 12px 8px 0;
+  color: var(--tag-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.admin-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: auto;
+  padding: 0 4px 12px;
+}
+
+.header-title {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+
+.caret {
+  color: var(--tag-muted);
+  font-size: 10px;
+}
+
+.admin-main {
+  padding: 0;
+  overflow: visible;
+}
+
+@media (max-width: 900px) {
+  .admin-layout {
+    flex-direction: column;
+  }
+
+  .admin-aside {
+    width: 100%;
+  }
+
+  .aside-menu {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}

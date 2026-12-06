@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.taglib.admin.mapper.AdminMapper">
+
+    <sql id="resourceFilters">
+        <if test="keyword != null and keyword != ''">
+            AND (r.title LIKE CONCAT('%', #{keyword}, '%')
+                 OR r.description LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.nickname LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.username LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        <if test="status != null">AND r.status = #{status}</if>
+        <if test="visibility != null">AND r.visibility = #{visibility}</if>
+        <if test="materialType != null">AND r.material_type = #{materialType}</if>
+        <if test="ownerId != null">AND r.owner_id = #{ownerId}</if>
+    </sql>
+
+    <!-- 管理员可见全部资源（含私有、含 BLOCKED），但已逻辑删除的资源只保留在审计日志中 -->
+    <select id="selectResources" resultType="java.util.LinkedHashMap">
+        SELECT r.resource_id       AS resourceId,
+               r.title             AS title,
+               r.description       AS description,
+               r.material_type     AS materialType,
+               r.visibility        AS visibility,
+               r.status            AS status,
+               r.download_count    AS downloadCount,
+               r.like_count        AS likeCount,
+               r.dislike_count     AS dislikeCount,
+               r.owner_id          AS ownerId,
+               u.username          AS ownerUsername,
+               u.nickname          AS ownerName,
+               DATE_FORMAT(r.created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt,
+               DATE_FORMAT(r.updated_at, '%Y-%m-%dT%H:%i:%sZ') AS updatedAt,
+               (SELECT fo.original_name FROM file_object fo
+                 WHERE fo.resource_id = r.resource_id AND fo.storage_status = 'AVAILABLE'
+                 ORDER BY fo.created_at DESC LIMIT 1) AS fileName,
+               (SELECT fo.size_bytes FROM file_object fo
+                 WHERE fo.resource_id = r.resource_id AND fo.storage_status = 'AVAILABLE'
+                 ORDER BY fo.created_at DESC LIMIT 1) AS fileSize
+        FROM resource r
+        JOIN user u ON u.user_id = r.owner_id
+        WHERE r.deleted_at IS NULL
+        <include refid="resourceFilters"/>
+        ORDER BY r.created_at DESC, r.resource_id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countResources" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM resource r
+        JOIN user u ON u.user_id = r.owner_id
+        WHERE r.deleted_at IS NULL
+        <include refid="resourceFilters"/>
+    </select>
+
+    <select id="selectResourceForUpdate" resultType="java.util.LinkedHashMap">
+        SELECT resource_id AS resourceId,
+               title,
+               status,
+               visibility,
+               owner_id AS ownerId
+        FROM resource
+        WHERE resource_id = #{resourceId} AND deleted_at IS NULL
+        FOR UPDATE
+    </select>
+
+    <update id="blockResource">
+        UPDATE resource
+        SET status = 'BLOCKED', updated_at = NOW()
+        WHERE resource_id = #{resourceId} AND deleted_at IS NULL AND status &lt;&gt; 'BLOCKED'
+    </update>
+
+    <select id="selectOverview" resultType="java.util.LinkedHashMap">
+        SELECT
+            (SELECT COUNT(*) FROM resource) AS uploadTotal,
+            (SELECT COUNT(*) FROM resource WHERE deleted_at IS NULL) AS resourceTotal,
+            (SELECT COUNT(*) FROM resource WHERE deleted_at IS NULL AND status = 'ACTIVE') AS activeResourceTotal,
+            (SELECT COUNT(*) FROM resource WHERE deleted_at IS NULL AND status = 'BLOCKED') AS blockedResourceTotal,
+            (SELECT COUNT(*) FROM download_record WHERE result = 'SUCCESS') AS downloadTotal,
+            (SELECT COUNT(*) FROM download_record
+              WHERE result = 'SUCCESS'
+                AND DATE(CONVERT_TZ(created_at, '+00:00', '+08:00')) = #{today}) AS todayDownloadTotal,
+            (SELECT COUNT(*) FROM resource
+              WHERE DATE(CONVERT_TZ(created_at, '+00:00', '+08:00')) = #{today}) AS todayUploadTotal,
+            (SELECT COUNT(*) FROM user) AS userTotal,
+            (SELECT COUNT(*) FROM tag WHERE scope = 'PUBLIC' AND status = 'ACTIVE') AS publicTagTotal
+    </select>
+
+    <sql id="tagFilters">
+        <if test="keyword != null and keyword != ''">
+            AND t.tag_name LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        <if test="dimension != null">AND t.dimension = #{dimension}</if>
+        <if test="status != null">AND t.status = #{status}</if>
+    </sql>
+
+    <select id="selectPublicTags" resultType="java.util.LinkedHashMap">
+        SELECT t.tag_id     AS tagId,
+               t.tag_name   AS tagName,
+               t.dimension  AS dimension,
+               t.status     AS status,
+               DATE_FORMAT(t.created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt,
+               DATE_FORMAT(t.updated_at, '%Y-%m-%dT%H:%i:%sZ') AS updatedAt,
+               (SELECT COUNT(*) FROM resource_tag rt
+                  JOIN resource r ON r.resource_id = rt.resource_id AND r.deleted_at IS NULL
+                 WHERE rt.tag_id = t.tag_id) AS bindCount
+        FROM tag t
+        WHERE t.scope = 'PUBLIC'
+        <include refid="tagFilters"/>
+        ORDER BY t.dimension ASC, t.tag_id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countPublicTags" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM tag t
+        WHERE t.scope = 'PUBLIC'
+        <include refid="tagFilters"/>
+    </select>
+
+    <select id="selectTagById" resultType="java.util.LinkedHashMap">
+        SELECT tag_id    AS tagId,
+               tag_name  AS tagName,
+               dimension AS dimension,
+               scope,
+               status,
+               merged_to_tag_id AS mergedToTagId
+        FROM tag
+        WHERE tag_id = #{tagId}
+    </select>
+
+    <select id="selectPublicTagByUnique" resultType="java.util.LinkedHashMap">
+        SELECT tag_id AS tagId, tag_name AS tagName, dimension, status
+        FROM tag
+        WHERE scope = 'PUBLIC'
+          AND dimension = #{dimension}
+          AND tag_name = #{tagName}
+        <if test="excludeTagId != null">AND tag_id &lt;&gt; #{excludeTagId}</if>
+        LIMIT 1
+    </select>
+
+    <!-- creator_id 固定 0：公共标签不属于任何个人；唯一键保证并发重复插入时由数据库兜底 -->
+    <insert id="insertPublicTag" parameterType="java.util.Map" useGeneratedKeys="true" keyProperty="tagId">
+        INSERT INTO tag (tag_name, dimension, scope, creator_id, status)
+        VALUES (#{tagName}, #{dimension}, 'PUBLIC', 0, 'ACTIVE')
+    </insert>
+
+    <update id="updatePublicTag">
+        UPDATE tag
+        SET tag_name = #{tagName}, dimension = #{dimension}, updated_at = NOW()
+        WHERE tag_id = #{tagId} AND scope = 'PUBLIC'
+    </update>
+
+    <update id="disablePublicTag">
+        UPDATE tag
+        SET status = 'DISABLED', updated_at = NOW()
+        WHERE tag_id = #{tagId} AND scope = 'PUBLIC' AND status &lt;&gt; 'DISABLED'
+    </update>
+
+    <update id="enablePublicTag">
+        UPDATE tag
+        SET status = 'ACTIVE', updated_at = NOW()
+        WHERE tag_id = #{tagId} AND scope = 'PUBLIC' AND status = 'DISABLED'
+    </update>
+
+    <select id="countBoundResources" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM resource_tag rt
+        JOIN resource r ON r.resource_id = rt.resource_id AND r.deleted_at IS NULL
+        WHERE rt.tag_id = #{tagId}
+    </select>
+
+</mapper>
