@@ -3,6 +3,8 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { fetchMyResources } from '@/api/profile'
+import { listResourceTags, listVisibleTags, replaceResourceTags } from '@/api/tag'
+import TagPicker from '@/components/TagPicker.vue'
 import {
   deleteResource,
   updateResource,
@@ -34,6 +36,7 @@ const visibilityLoading = reactive({})
 const editVisible = ref(false)
 const editSubmitting = ref(false)
 const editFormRef = ref()
+const tagEditor = ref(null)
 const editForm = reactive({
   resourceId: '',
   title: '',
@@ -133,6 +136,43 @@ function openEdit(row) {
   editForm.visibility = row.visibility === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE'
   editVisible.value = true
   editFormRef.value?.clearValidate()
+  loadEditTags()
+}
+
+async function loadEditTags() {
+  const state = reactive({
+    resourceId: editForm.resourceId,
+    status: 'loading',
+    options: [],
+    unavailable: [],
+    selected: []
+  })
+  tagEditor.value = state
+  try {
+    const [options, bound] = await Promise.all([
+      listVisibleTags(),
+      listResourceTags(state.resourceId)
+    ])
+    const availableIds = new Set(options.map(tag => tag.tagId))
+    state.options = options
+    state.selected = bound.map(tag => tag.tagId)
+    state.unavailable = bound.filter(tag => !availableIds.has(tag.tagId))
+    state.status = 'ready'
+  } catch {
+    state.status = 'load-error'
+  }
+}
+
+async function saveEditTags() {
+  const state = tagEditor.value
+  state.status = 'saving'
+  try {
+    await replaceResourceTags(state.resourceId, state.selected)
+    state.unavailable = state.unavailable.filter(tag => state.selected.includes(tag.tagId))
+    state.status = 'saved'
+  } catch {
+    state.status = 'save-error'
+  }
 }
 
 async function submitEdit() {
@@ -346,11 +386,32 @@ onMounted(() => loadList(1))
         </el-form-item>
       </el-form>
 
-      <!-- TODO(C): 可在此接入 TagPicker.vue 管理当前资源标签（传入 :resource-id="String(editForm.resourceId)"） -->
+      <section v-if="tagEditor" aria-label="管理资源标签">
+        <p v-if="tagEditor.status === 'loading'" role="status">正在读取当前标签…</p>
+        <div v-else-if="tagEditor.status === 'load-error'" role="alert">
+          读取当前标签失败。<el-button link @click="loadEditTags">重新读取</el-button>
+        </div>
+        <template v-else>
+          <TagPicker
+            v-model="tagEditor.selected"
+            :tags="tagEditor.options"
+            :unavailable-tags="tagEditor.unavailable"
+            :disabled="tagEditor.status === 'saving' || editSubmitting"
+            @update:model-value="tagEditor.status = 'ready'"
+          />
+          <p v-if="tagEditor.status === 'saved'" role="status">标签已保存。</p>
+          <p v-if="tagEditor.status === 'save-error'" role="alert">标签保存失败，当前选择已保留，可以重试。</p>
+          <el-button :disabled="editSubmitting" :loading="tagEditor.status === 'saving'" @click="saveEditTags">
+            保存标签
+          </el-button>
+        </template>
+      </section>
 
       <template #footer>
         <el-button :disabled="editSubmitting" @click="editVisible = false">取消</el-button>
-        <el-button type="primary" :loading="editSubmitting" @click="submitEdit">保存修改</el-button>
+        <el-button type="primary" :loading="editSubmitting" :disabled="tagEditor?.status === 'saving'" @click="submitEdit">
+          保存资源信息
+        </el-button>
       </template>
     </el-dialog>
   </div>

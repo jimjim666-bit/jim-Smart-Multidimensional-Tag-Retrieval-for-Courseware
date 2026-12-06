@@ -288,3 +288,22 @@ cd backend
 | 清理安全 | 孤儿文件由“边删边记”改为“先写 `CLEANUP_TEMP_FILES` 计划审计（含抽样路径与数量）再删除”，审计写入失败则整批不删 |
 | 真机复验 | 下架 11-08 创建的资源后，11-29~12-02 存量仍为 10、当日为 9；把 `updated_at` 回拨到 12-01 再重算，12-01 起为 9、此前为 10；恢复后重算回到 10/10 |
 | 页面联调 | 非管理员访问 `/admin/**` 被弹回首页且导航无入口；下架原因为空时弹窗提示“请填写下架原因”且不提交；绑定 1 个资源的标签禁用确认框提示“当前绑定 1 个资源”；统计页 30 个日期连续无空洞，审计页可展开 detail |
+
+### 11.4 合入 C（标签域）后的复验（2026-12-06）
+
+合入内容：`backend/src/main/java/com/taglib/tag/**`（controller/entity/mapper/service 共 8 个类）、
+`backend/src/test/java/com/taglib/tag/**`（`TagServiceTest`、`TagMysqlTest`）、前端 `api/tag.js`、
+`components/{TagPicker,CreateTagForm}.vue`、C 版 `views/{Upload,MyResources}.vue`。
+冲突取舍：`application.yml`、`package.json`、`vite.config.js`、`router/index.js`、`AppNavbar.vue`、`Login.vue`
+一律保留 E 基线版本（E 的后台配置/路由/管理员入口不能被覆盖），只采用 C 的标签相关新增文件与两个页面；
+`pom.xml`、`db/schema.sql` 哈希一致，无需合并。
+
+| 验证项 | 结果 |
+| --- | --- |
+| `npm run build` | 成功 7.70s，2358 modules；`Upload`、`MyResources` 已带标签选择区 |
+| `mvn test` | **84 例**：83 通过 + 1 跳过（`TagMysqlTest` 默认跳过，需 `TAGLIB_TEST_MYSQL_PORT`） |
+| `TagMysqlTest`（真实 MySQL 8.4，临时库自建自删） | **11/11 通过**；覆盖 PUBLIC/PRIVATE 可见性、唯一键、绑定上限、REPLACE 历史保留、越权与会话校验、回滚 |
+| `smoke-test-b.ps1` | **18/18 通过**（资源上传/编辑/可见性/越权/逻辑删除未被标签代码破坏） |
+| `admin-smoke-test.ps1` | **49/49 通过**（E 的后台接口不受标签合并影响） |
+| 标签 API 端到端（打包后的 jar，8080） | demo 建私有标签→`/tags/mine` 可见→APPEND/REPLACE/解绑 resource 1 均 OK；admin 建公共标签后 demo 可绑定；验后清理测试标签与绑定 |
+| 页面（Playwright） | `/my` 编辑弹窗出现“管理资源标签”区（课程 6/考试 3/资料类型 3/年份 3，共 15 个公共标签），勾选 2 个保存提示“标签已保存。”，清空后恢复 0；`/admin/stats` 4 卡 + canvas + 30 行、`/admin/tags` 15 行、导航含“管理后台”，控制台 0 error（仅 el-link 弃用告警） |

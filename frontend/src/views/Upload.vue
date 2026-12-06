@@ -3,6 +3,9 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { uploadResource } from '@/api/resource'
+import { listVisibleTags, appendResourceTags, MAX_RESOURCE_TAGS } from '@/api/tag'
+import TagPicker from '@/components/TagPicker.vue'
+import CreateTagForm from '@/components/CreateTagForm.vue'
 import {
   formatDateTime,
   MATERIAL_TYPE_MAP,
@@ -35,6 +38,47 @@ const selectedFile = ref(null)
 const uploading = ref(false)
 const uploadPercent = ref(0)
 const uploadedResult = ref(null)
+const tags = ref([])
+const selectedIds = ref([])
+const tagState = ref('loading')
+const savingTags = ref(false)
+const creatingTag = ref(false)
+
+function selectCreatedTag(tag) {
+  tags.value.push(tag)
+  if (selectedIds.value.length < MAX_RESOURCE_TAGS) {
+    selectedIds.value.push(tag.tagId)
+    ElMessage.success('标签已创建并选中')
+  } else {
+    ElMessage.success('标签已创建，移除一个已选标签后即可选择它')
+  }
+}
+
+async function loadTags() {
+  const resource = uploadedResult.value
+  tagState.value = 'loading'
+  try {
+    const data = await listVisibleTags()
+    if (uploadedResult.value === resource) {
+      tags.value = data
+      tagState.value = 'ready'
+    }
+  } catch {
+    if (uploadedResult.value === resource) tagState.value = 'load-error'
+  }
+}
+
+async function bindTags() {
+  savingTags.value = true
+  try {
+    await appendResourceTags(uploadedResult.value.resourceId, selectedIds.value)
+    tagState.value = 'saved'
+  } catch {
+    tagState.value = 'save-error'
+  } finally {
+    savingTags.value = false
+  }
+}
 
 const form = reactive({
   title: '',
@@ -164,6 +208,7 @@ async function handleSubmit() {
       resourceId: String(data.resourceId)
     }
     ElMessage.success('上传成功')
+    loadTags()
   } catch {
     // 统一错误提示由 request.js 拦截器处理
   } finally {
@@ -173,6 +218,8 @@ async function handleSubmit() {
 
 function resetUpload() {
   uploadedResult.value = null
+  selectedIds.value = []
+  tags.value = []
   uploadPercent.value = 0
   form.title = ''
   form.description = ''
@@ -207,7 +254,7 @@ function resetUpload() {
           <template #extra>
             <div class="result-actions">
               <el-button type="primary" @click="router.push('/my')">前往我的资源</el-button>
-              <el-button @click="resetUpload">继续上传</el-button>
+              <el-button :disabled="savingTags || creatingTag" @click="resetUpload">继续上传</el-button>
             </div>
           </template>
         </el-result>
@@ -232,7 +279,25 @@ function resetUpload() {
           </el-descriptions-item>
         </el-descriptions>
 
-        <!-- TODO(C): 上传成功后可在此接入 TagPicker.vue，传入 :resource-id="String(uploadedResult.resourceId)" -->
+        <p v-if="tagState === 'loading'" role="status">正在读取可选标签…</p>
+        <div v-else-if="tagState === 'load-error'" role="status">
+          标签列表读取失败。<el-button link @click="loadTags">重新读取</el-button>
+        </div>
+        <div v-else-if="tagState === 'saved'" role="status">
+          <h3>已绑定 {{ selectedIds.length }} 个标签</h3>
+          <el-space wrap>
+            <el-tag v-for="tag in tags.filter(t => selectedIds.includes(String(t.tagId)))" :key="tag.tagId">{{ tag.tagName }}</el-tag>
+          </el-space>
+        </div>
+        <div v-else>
+          <CreateTagForm v-model:submitting="creatingTag" :disabled="savingTags" @created="selectCreatedTag" />
+          <TagPicker v-model="selectedIds" :tags="tags" :disabled="savingTags || creatingTag" />
+          <el-button v-if="!tags.length" :disabled="creatingTag" @click="loadTags">刷新可选标签</el-button>
+          <p v-if="tagState === 'save-error'" role="alert">标签绑定失败，资源已上传。可以调整选择后重试。</p>
+          <el-button type="primary" :loading="savingTags" :disabled="!selectedIds.length || creatingTag" @click="bindTags">
+            {{ tagState === 'save-error' ? '重试绑定' : '绑定所选标签' }}
+          </el-button>
+        </div>
       </div>
 
       <el-form

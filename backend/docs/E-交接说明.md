@@ -115,6 +115,7 @@ $env:TAGLIB_DB_USERNAME='jim666'; $env:TAGLIB_DB_PASSWORD='Yan6666'
 3. **高冲突文件清单**（改前先在群里说一声）：`db/schema.sql`、`backend/pom.xml`、`backend/src/main/resources/application.yml`、`src/main/resources/static/**`（生成物）、`frontend/package.json`。
 4. **分支**：`user/a`…`user/e`，每日合 main；合前必须 `mvn -DskipTests package` + `npm run build` 双绿。
 5. **接口字段**：驼峰 + UTC ISO 8601；新增字段只在响应里**追加**，不改名不删字段（E 的页面与冒烟脚本按字段名断言）。
+6. **C 标签域已合入** `feat/e-admin-and-b`（2026-12-06）：C 的 `com.taglib.tag`、`api/tag.js`、`TagPicker/CreateTagForm` 与标签版 `Upload/MyResources` 已就位；合并时 `application.yml`、`router/index.js`、`AppNavbar.vue`、`Login.vue` 保留 E 版本，后续谁再动这几个文件请先跑 `admin-smoke-test.ps1` 与标签页冒烟，确认管理员入口与角色守卫没被覆盖。
 
 ## 5. 数据库与统计口径变更流程
 
