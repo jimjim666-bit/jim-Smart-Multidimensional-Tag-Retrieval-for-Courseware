@@ -71,9 +71,10 @@
           </el-button>
         </div>
 
-        <!-- 作者专属入口：接口由 B 提供，联调后再启用 -->
+        <!-- 作者专属入口：编辑与删除在「我的资源」列表中操作 -->
         <div v-if="detail.owner" class="owner-tip">
-          编辑与删除由 B 的接口提供，联调后开放。
+          该资源由你上传，编辑与删除请前往
+          <el-button link type="primary" @click="router.push('/my')">我的资源</el-button>
         </div>
       </div>
 

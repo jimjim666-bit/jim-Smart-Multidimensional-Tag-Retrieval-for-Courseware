@@ -22,8 +22,12 @@ db/taglib_backup_before_rebuild.sql
 
 # IDE 临时文件
 .idea/
+.vscode/
 *.iml
 *.local
+
+# 本地评审截图
+_review_ref.png
 
 # 系统垃圾
 Thumbs.db

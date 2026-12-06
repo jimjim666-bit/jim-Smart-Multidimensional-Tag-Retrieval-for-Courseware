@@ -125,7 +125,7 @@ const items = ref([])
 const loading = ref(false)
 
 const tags = ref([])
-const tagHint = ref('标签接口由 C 负责，尚未就绪；当前可以先用关键词检索。')
+const tagHint = ref('暂无可选标签。')
 const selectedTagIds = ref([])
 const initialized = ref(false)
 
@@ -144,7 +144,7 @@ async function loadTags() {
     tags.value = []
   }
   if (!tags.value.length) {
-    tagHint.value = '标签接口（C 负责）尚未就绪，或库里还没有标签；可以用关键词检索。'
+    tagHint.value = '库里还没有可选标签，可以先用关键词检索。'
   }
 }
 

@@ -187,7 +187,11 @@ async function submitEdit() {
       materialType: editForm.materialType,
       visibility: editForm.visibility
     })
-    ElMessage.success('资源信息已更新')
+    const state = tagEditor.value
+    if (state && state.status !== 'loading' && state.status !== 'load-error') {
+      await replaceResourceTags(state.resourceId, state.selected)
+    }
+    ElMessage.success('资源信息与标签已更新')
     editVisible.value = false
     await loadList(resources.value.page)
   } catch {
@@ -410,7 +414,7 @@ onMounted(() => loadList(1))
       <template #footer>
         <el-button :disabled="editSubmitting" @click="editVisible = false">取消</el-button>
         <el-button type="primary" :loading="editSubmitting" :disabled="tagEditor?.status === 'saving'" @click="submitEdit">
-          保存资源信息
+          保存
         </el-button>
       </template>
     </el-dialog>
