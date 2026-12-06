@@ -5,7 +5,7 @@ import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
-// 开发期 Vite 5173，通过代理转发到 Spring Boot 8080，避免浏览器跨域 Cookie 问题
+// 开发期代理跟随后端 SERVER_PORT，未设置时使用 Spring Boot 的默认项目端口。
 export default defineConfig({
   plugins: [
     vue(),
@@ -22,7 +22,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: `http://127.0.0.1:${process.env.SERVER_PORT || '8080'}`,
         changeOrigin: true
       }
     }
