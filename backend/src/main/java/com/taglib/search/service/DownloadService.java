@@ -40,4 +40,12 @@ public class DownloadService {
         downloadRecordMapper.insertSuccess(resourceId, userId);
         return file;
     }
+
+    /**
+     * 在线预览取文件：只读取文件流，不累加下载量、不写下载明细（预览不计入下载统计）。
+     * 可见性权限由 LoginInterceptor 按资源规则统一校验。
+     */
+    public DownloadableFile loadForPreview(Long resourceId) {
+        return fileStorageService.loadForDownload(resourceId);
+    }
 }

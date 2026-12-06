@@ -78,6 +78,14 @@
         </div>
       </div>
 
+      <div v-if="previewKind" class="block">
+        <h2 class="block-title">文件预览</h2>
+        <iframe v-if="previewKind === 'pdf'" :src="previewUrl(detail.resourceId)" class="preview-frame" title="PDF 预览" />
+        <img v-else-if="previewKind === 'image'" :src="previewUrl(detail.resourceId)" class="preview-image" alt="图片预览" />
+        <video v-else-if="previewKind === 'video'" :src="previewUrl(detail.resourceId)" class="preview-video" controls />
+        <pre v-else-if="previewKind === 'text'" class="preview-text">{{ textContent }}</pre>
+      </div>
+
       <div v-if="detail.tags && detail.tags.length" class="block">
         <h2 class="block-title">标签</h2>
         <div class="tags">
@@ -111,10 +119,10 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getResourceDetail } from '@/api/search'
-import { downloadUrl, favoriteResource, rateResource } from '@/api/interaction'
+import { downloadUrl, previewUrl, fetchPreviewText, favoriteResource, rateResource } from '@/api/interaction'
 import { MATERIAL_TYPE_MAP, RESOURCE_STATUS_MAP, formatBytes, formatDateTime } from '@/utils/format'
 
 const route = useRoute()
@@ -125,6 +133,24 @@ const loading = ref(true)
 const errorMsg = ref('')
 const ratingBusy = ref(false)
 const favoriting = ref(false)
+const textContent = ref('')
+
+const PREVIEW_BY_EXTENSION = {
+  pdf: 'pdf', jpg: 'image', jpeg: 'image', png: 'image', mp4: 'video', txt: 'text'
+}
+
+// 浏览器可原生内联渲染的类型；其余类型只提供下载
+const previewKind = computed(() => {
+  if (!detail.value?.fileName) return null
+  const ext = (detail.value.fileExtension || '').toLowerCase()
+  const mime = (detail.value.mimeType || '').toLowerCase()
+  if (PREVIEW_BY_EXTENSION[ext]) return PREVIEW_BY_EXTENSION[ext]
+  if (mime === 'application/pdf') return 'pdf'
+  if (mime.startsWith('image/')) return 'image'
+  if (mime.startsWith('video/')) return 'video'
+  if (mime === 'text/plain') return 'text'
+  return null
+})
 
 function typeLabel(materialType) {
   return MATERIAL_TYPE_MAP[materialType] || materialType || '其他'
@@ -134,11 +160,22 @@ function statusLabel(status) {
   return RESOURCE_STATUS_MAP[status] || status || '未知'
 }
 
+async function loadText() {
+  textContent.value = ''
+  try {
+    const res = await fetchPreviewText(detail.value.resourceId)
+    textContent.value = typeof res?.data === 'string' ? res.data : (res?.data || '')
+  } catch {
+    textContent.value = '文本内容读取失败'
+  }
+}
+
 async function load() {
   loading.value = true
   errorMsg.value = ''
   try {
     detail.value = await getResourceDetail(route.params.id)
+    if (previewKind.value === 'text') await loadText()
   } catch (err) {
     // 403（无权或不存在）与 404 都走这里，文案与后端一致，不区分"不存在"和"无权"
     errorMsg.value = err?.message || '资源不存在或无权访问'
@@ -256,6 +293,36 @@ onMounted(load)
   margin-top: 12px;
   font-size: 12px;
   color: var(--tag-muted);
+}
+
+.preview-frame {
+  width: 100%;
+  height: 480px;
+  border: 2px solid var(--tag-ink);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.preview-image {
+  max-width: 100%;
+  border-radius: 12px;
+}
+
+.preview-video {
+  width: 100%;
+  max-height: 480px;
+  border-radius: 12px;
+}
+
+.preview-text {
+  white-space: pre-wrap;
+  background: var(--tag-bg);
+  padding: 12px;
+  border-radius: 12px;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.7;
 }
 
 .block {

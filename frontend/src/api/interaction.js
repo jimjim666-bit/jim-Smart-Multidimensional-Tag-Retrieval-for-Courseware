@@ -31,3 +31,16 @@ export function favoriteResource(resourceId, favorite) {
 export function downloadUrl(resourceId) {
   return `/api/resources/${resourceId}/download`
 }
+
+/**
+ * 在线预览地址：PDF/图片/mp4/文本由浏览器内联渲染，不走下载计数。
+ * 用 <iframe>/<img>/<video> 的 src 直接引用，Cookie 随同源请求带上。
+ */
+export function previewUrl(resourceId) {
+  return `/api/resources/${resourceId}/preview`
+}
+
+/** 读取纯文本文件内容（txt 预览用），非文本类型不要调用。 */
+export function fetchPreviewText(resourceId) {
+  return request.get(`/resources/${resourceId}/preview`, { responseType: 'text' })
+}

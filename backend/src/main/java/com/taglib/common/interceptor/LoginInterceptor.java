@@ -81,9 +81,10 @@ public class LoginInterceptor implements HandlerInterceptor {
     }
 
     private Long extractResourceId(String uri) {
-        // 匹配 /api/resources/123 或 /api/resources/123/download
+        // 匹配 /api/resources/123、/api/resources/123/download、/api/resources/123/preview
         String[] parts = uri.split("/");
-        boolean detailOrDownload = parts.length == 4 || (parts.length == 5 && "download".equals(parts[4]));
+        boolean detailOrDownload = parts.length == 4
+                || (parts.length == 5 && ("download".equals(parts[4]) || "preview".equals(parts[4])));
         if (detailOrDownload && "api".equals(parts[1]) && "resources".equals(parts[2])) {
             try {
                 return Long.parseLong(parts[3]);
