@@ -5,8 +5,8 @@ spring:
   datasource:
     # 与前端展示约定：JVM、JDBC、MySQL 会话统一使用 UTC，接口输出带 Z 的 ISO 8601，前端转北京时间
     url: jdbc:mysql://localhost:3306/taglib?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC
-    username: "${TAGLIB_DB_USERNAME:jim666}"   # 建议通过环境变量覆盖，勿把生产口令写入仓库
-    password: "${TAGLIB_DB_PASSWORD:Yan6666}"
+    username: "${TAGLIB_DB_USERNAME:root}"   # 通过环境变量覆盖，勿把任何口令写入仓库
+    password: "${TAGLIB_DB_PASSWORD:}"
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       connection-init-sql: "SET time_zone = '+00:00'"
@@ -22,7 +22,33 @@ mybatis-plus:
   mapper-locations: classpath:mapper/**/*.xml
 
 taglib:
+  # 日志目录（SRS 5.4 的 30 天轮转落在这里），logback-spring.xml 读取同一个值
+  log-dir: "${TAGLIB_LOG_DIR:./data/logs}"
   upload-dir: ./data/upload/
   cors:
     # 开发期跨域来源，逗号分隔；[*] 为端口通配。生产同域托管时无实际作用，不要放行任意来源
     allowed-origins: "http://localhost:[*],http://127.0.0.1:[*]"
+  maintenance:
+    # 上传中断/失败留下的文件保留天数，超过后由清理任务回收（SRS EXT-03）
+    temp-retention-days: 3
+    # 逻辑删除资源的文件保留天数，与 SRS 4.2.4 的回收站口径一致；资源/下载记录本身不物理删除
+    deleted-retention-days: 30
+    # 单批处理条数，批间不持有长事务
+    batch-size: 200
+  stats:
+    # 统计页默认展示天数
+    days: 30
+    # 聚合值与明细允许的偏差条数；0 表示任何偏差都告警
+    deviation-threshold: 0
+  monitor:
+    # 磁盘占用告警阈值（0~1），SRS 5.4 要求 70%
+    disk-usage-threshold: 0.7
+  schedule:
+    # 本地调试可设 TAGLIB_SCHEDULE_ENABLED=false 关闭定时任务
+    enabled: true
+    # cron 按 JVM 时区（UTC）解释：UTC 16:10 = 北京时间 00:10
+    stats-cron: "0 10 16 * * ?"
+    # UTC 19:30 = 北京时间 03:30，低峰期清理
+    cleanup-cron: "0 30 19 * * ?"
+    # UTC 18:00 = 北京时间 02:00，磁盘占用检查
+    disk-cron: "0 0 18 * * ?"

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  日志落盘与轮转（SRS 5.4）：
+  - 按天 + 单文件 50MB 双重轮转，maxHistory=30 即只保留最近 30 天；
+  - ERROR 级别单独一份，便于告警脚本直接 tail；
+  - pattern 带 MDC 的 requestId，与接口响应头 X-Request-Id 对应，便于全链路排查。
+  日志目录默认 ./data/logs（相对启动目录），优先级：
+  -Dtaglib.log-dir=... > taglib.log-dir（application.yml，可由 TAGLIB_LOG_DIR 覆盖）。
+  与 application.yml 的 taglib.log-dir 共用同一配置，磁盘告警检查同一目录。
+-->
+<configuration>
+    <springProperty scope="context" name="TAGLIB_LOG_DIR" source="taglib.log-dir" defaultValue="./data/logs"/>
+    <property name="LOG_DIR" value="${TAGLIB_LOG_DIR}"/>
+    <property name="LOG_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [%X{requestId:-}] %logger{36} - %msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/taglib.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/taglib.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>2GB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/taglib-error.log</file>
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>ERROR</level>
+        </filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/taglib-error.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 业务包单独开到 INFO；排查时可临时改成 DEBUG 而不影响框架日志 -->
+    <logger name="com.taglib" level="INFO"/>
+
+    <!-- MyBatis 的 StdOutImpl 会绕开 logback 直接打印 SQL，生产建议在 application-prod.yml 关闭 -->
+    <logger name="com.taglib.admin.mapper" level="DEBUG"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+        <appender-ref ref="ERROR_FILE"/>
+    </root>
+</configuration>

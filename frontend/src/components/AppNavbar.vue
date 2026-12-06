@@ -11,11 +11,22 @@ const user = currentUser
 
 const nickname = computed(() => user.value?.nickname || user.value?.username || '')
 
-const navItems = [
-  { path: '/', label: '首页' },
-  { path: '/upload', label: '上传资料' },
-  { path: '/my', label: '我的资源' }
-]
+const navItems = computed(() => {
+  const items = [
+    { path: '/', label: '首页' },
+    { path: '/upload', label: '上传资料' },
+    { path: '/my', label: '我的资源' }
+  ]
+  if (user.value?.role === 'ADMIN') {
+    items.push({ path: '/admin', label: '管理后台' })
+  }
+  return items
+})
+
+function isActive(path) {
+  if (path === '/admin') return route.path.startsWith('/admin')
+  return route.path === path
+}
 
 onMounted(async () => {
   // 没有本地登录态时不要请求 /auth/me：否则匿名访问任一页面都会收到 401，
@@ -61,7 +72,7 @@ async function onLogout() {
         v-for="item in navItems"
         :key="item.path"
         underline="never"
-        :class="{ active: route.path === item.path }"
+        :class="{ active: isActive(item.path) }"
         @click="router.push(item.path)"
       >
         {{ item.label }}

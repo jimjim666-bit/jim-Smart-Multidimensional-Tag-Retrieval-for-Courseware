@@ -1,6 +1,14 @@
 # 编译产物
 backend/target/
 
+# 前端依赖与构建产物
+frontend/node_modules/
+frontend/dist/
+backend/src/main/resources/static/
+
+# 数据库备份产物
+backups/
+
 # 本地上传文件目录（运行时生成，不进仓库）
 backend/data/
 data/
