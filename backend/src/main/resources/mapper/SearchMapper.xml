@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.taglib.search.mapper.SearchMapper">
+
+    <!--
+      公开资源过滤条件（SRS 4.1/4.2/4.3）：
+      1. 只返回 visibility='PUBLIC' 且 status='ACTIVE' 且未逻辑删除的资源，
+         私有资源绝不出现在他人检索结果里（SRS 6.1.0）。
+      2. keyword 已由 Service 做过通配符转义，这里用 #{} 绑定，禁止字符串拼接（SRS 4.3.0 防注入）。
+      3. 多标签取交集：按 resource_id 分组后 HAVING COUNT(DISTINCT tag_id) = 选中标签数，
+         即“同时绑定全部所选标签”；标签本身还必须是 ACTIVE（禁用标签不参与检索）。
+    -->
+    <sql id="publicFilter">
+        r.visibility = 'PUBLIC'
+        AND r.status = 'ACTIVE'
+        AND r.deleted_at IS NULL
+        <if test="keyword != null and keyword != ''">
+            AND (r.title LIKE CONCAT('%', #{keyword}, '%')
+                 OR r.description LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        <if test="tagIds != null and tagIds.size() > 0">
+            AND r.resource_id IN (
+                SELECT rt.resource_id
+                FROM resource_tag rt
+                JOIN tag t ON t.tag_id = rt.tag_id
+                WHERE t.status = 'ACTIVE'
+                  AND rt.tag_id IN
+                <foreach collection="tagIds" item="tid" open="(" separator="," close=")">
+                    #{tid}
+                </foreach>
+                GROUP BY rt.resource_id
+                HAVING COUNT(DISTINCT rt.tag_id) = #{tagCount}
+            )
+        </if>
+    </sql>
+
+    <select id="selectPublicResources" resultType="com.taglib.search.dto.ResourceCard">
+        SELECT r.resource_id                   AS resourceId,
+               r.title,
+               r.description,
+               r.material_type                 AS materialType,
+               r.visibility,
+               r.download_count                AS downloadCount,
+               r.like_count                    AS likeCount,
+               r.dislike_count                 AS dislikeCount,
+               u.nickname                      AS ownerName,
+               DATE_FORMAT(r.created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt
+        FROM resource r
+                 JOIN user u ON u.user_id = r.owner_id
+        WHERE
+        <include refid="publicFilter"/>
+        <choose>
+            <!-- 排序字段走白名单（SRS 4.4.0），末尾都以 resource_id DESC 兜底，
+                 保证同一秒创建的多条记录分页时顺序稳定（SRS 4.1.6 分页稳定排序） -->
+            <when test="'DOWNLOAD_COUNT'.equals(sortBy)">
+                ORDER BY r.download_count DESC, r.resource_id DESC
+            </when>
+            <otherwise>
+                ORDER BY r.created_at DESC, r.resource_id DESC
+            </otherwise>
+        </choose>
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countPublicResources" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM resource r
+        WHERE
+        <include refid="publicFilter"/>
+    </select>
+
+    <select id="countUsableTags" resultType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM tag
+        WHERE status = 'ACTIVE'
+          AND (scope = 'PUBLIC' OR creator_id = #{userId})
+          AND tag_id IN
+        <foreach collection="tagIds" item="tid" open="(" separator="," close=")">
+            #{tid}
+        </foreach>
+    </select>
+
+    <select id="selectTagsByResourceIds" resultType="com.taglib.search.dto.ResourceTagRow">
+        SELECT rt.resource_id AS resourceId,
+               t.tag_id       AS tagId,
+               t.tag_name     AS tagName,
+               t.dimension
+        FROM resource_tag rt
+                 JOIN tag t ON t.tag_id = rt.tag_id
+        WHERE rt.resource_id IN
+        <foreach collection="resourceIds" item="rid" open="(" separator="," close=")">
+            #{rid}
+        </foreach>
+        ORDER BY rt.resource_id, t.dimension, t.tag_id
+    </select>
+
+    <select id="selectResourceDetail" resultType="com.taglib.search.dto.ResourceDetail">
+        SELECT r.resource_id                   AS resourceId,
+               r.title,
+               r.description,
+               r.material_type                 AS materialType,
+               r.visibility,
+               r.status,
+               r.owner_id                      AS ownerId,
+               u.nickname                      AS ownerName,
+               r.download_count                AS downloadCount,
+               r.like_count                    AS likeCount,
+               r.dislike_count                 AS dislikeCount,
+               DATE_FORMAT(r.created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt,
+               DATE_FORMAT(r.updated_at, '%Y-%m-%dT%H:%i:%sZ') AS updatedAt,
+               f.original_name                 AS fileName,
+               f.size_bytes                    AS fileSize,
+               f.extension                     AS fileExtension,
+               f.mime_type                     AS mimeType
+        FROM resource r
+                 JOIN user u ON u.user_id = r.owner_id
+                 LEFT JOIN file_object f ON f.file_id = (
+                     SELECT f2.file_id
+                     FROM file_object f2
+                     WHERE f2.resource_id = r.resource_id
+                       AND f2.storage_status = 'AVAILABLE'
+                     ORDER BY f2.created_at DESC, f2.file_id DESC
+                     LIMIT 1
+                 )
+        WHERE r.resource_id = #{resourceId}
+          AND r.deleted_at IS NULL
+    </select>
+
+</mapper>
